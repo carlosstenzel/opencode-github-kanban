@@ -1,0 +1,54 @@
+{
+  "name": "@carlosstenzel/opencode-github-kanban",
+  "version": "0.1.0",
+  "description": "Kanban board over a GitHub Project (v2) in OpenCode Desktop's side panel, synced on a configurable interval.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./rpc": "./src/rpc.ts",
+    "./gui-experimental": "./gui/plugin.toml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "gui",
+    "README.md",
+    "README-pt-br.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit && tsc --noEmit -p gui/tsconfig.json",
+    "test": "node --test \"test/*.test.ts\"",
+    "prepack": "npm run typecheck && npm test"
+  },
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "github",
+    "github-projects",
+    "kanban",
+    "board",
+    "sidebar",
+    "desktop"
+  ],
+  "author": "Carlos Stenzel",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/carlosstenzel/opencode-github-kanban.git"
+  },
+  "homepage": "https://github.com/carlosstenzel/opencode-github-kanban#readme",
+  "bugs": {
+    "url": "https://github.com/carlosstenzel/opencode-github-kanban/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@opencode/plugin": "^2.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.8.0"
+  }
+}
