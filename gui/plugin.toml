@@ -1,7 +1,7 @@
 #:schema ../node_modules/@opencode/plugin/gui-experimental/plugin.schema.json
 id = "github-kanban"
 name = "GitHub Kanban"
-version = "0.1.1"
+version = "0.1.2"
 contract = "1.21"
 description = "Kanban board over a GitHub Project (v2), synced on a configurable interval."
 entry = "init.js"
