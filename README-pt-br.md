@@ -1,102 +1,41 @@
-# OpenCode GitHub Kanban
+# GitHub Kanban para OpenCode Desktop
 
-Quadro Kanban sobre um projeto do GitHub (v2) no painel lateral do OpenCode Desktop, com sincronização em
-intervalo configurável.
+[![CI](https://github.com/carlosstenzel/opencode-github-kanban/actions/workflows/ci.yml/badge.svg)](https://github.com/carlosstenzel/opencode-github-kanban/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-![Painel GitHub Kanban](docs/images/kanban.png)
+Um quadro Kanban sobre um **GitHub Project (v2)** direto no painel lateral do **OpenCode Desktop** — arraste
+cartões para mudar o Status, edite itens e labels, inicie uma sessão de agente a partir do cartão e deixe um time
+de agentes conduzir o quadro via RPC. Sincroniza sozinho no intervalo configurado.
 
-## Recursos
+![GitHub Kanban para OpenCode Desktop](docs/images/cover.png)
 
-- Colunas montadas a partir do campo de seleção única `Status` do projeto (ou do primeiro campo de seleção única).
-- Cartões mostram título da issue/Pull Request, `repositório #número`, prioridade, data de entrega e etiquetas.
-- Arrastar um cartão para outra coluna altera o Status. A mudança é gravada no GitHub com
-  `updateProjectV2ItemFieldValue`, com atualização otimista e reversão em caso de erro.
-- Clicar no cartão abre o diálogo de edição: renomear o item, mover para outro Status, editar Prioridade (e
-  Iteração quando o projeto tem uma), editar Data de início e Data de entrega (`AAAA-MM-DD`), a seção de Labels começa recolhida (uma linha com as labels selecionadas) e
-  expande para a lista de checkboxes e o campo de nova label ao clicar; marcar ou desmarcar
-  as labels do repositório, criar novas labels e `Atribuir a mim`. Status/prioridade/datas/iteração usam
-  `updateProjectV2ItemFieldValue`, ou `setIssueFieldValue` nos campos baseados em issue fields (`Priority` no quadro
-  CodeHamper); labels usam `addLabelsToLabelable` / `removeLabelsFromLabelable` / `createLabel`; a atribuição usa
-  `addAssigneesToAssignable`. O botão "Abrir no GitHub" do editor abre a issue ou Pull Request no navegador; o
-  botão do cabeçalho abre o projeto.
-- Estado de PR e CI nos cartões: para um item que é Pull Request, ou para uma issue com PR vinculada
-  (`closedByPullRequestsReferences`), o cartão mostra uma pílula `PR #número` colorida pelo estado do PR, decisão de
-  revisão e `statusCheckRollup`. Clicar na pílula abre o PR.
-- Iniciar sessão pelo cartão: o botão "Iniciar sessão" do editor cria um worktree git para o repositório do item
-  (`<reposDir>/<repo>` → worktree `kanban/<número>-<slug>` a partir de `origin/HEAD`, ou `baseBranch`), cria uma
-  sessão nova do OpenCode nesse worktree e envia o prompt de orquestração. O item lembra a sessão (`sessionId`) e o
-  botão vira "Abrir sessão". Exige `reposDir` (e opcionalmente `worktreesDir`, `baseBranch`).
-- Filtros acima do quadro: busca livre (título, repositório, número, labels e responsáveis) e seletores de
-  Prioridade, Label e Responsável, contador `X de Y` e botão Limpar filtros.
-- Colunas responsivas: a largura das colunas se ajusta à largura do painel (limitada entre 180 e 420 pt) e as
-  colunas são paginadas: quando os status não cabem, botões Anterior/Próxima acima do quadro e um contador
-  `de-até de total colunas` percorrem as colunas. As colunas acompanham automaticamente as opções de Status do
-  projeto a cada sincronização.
-- Ocultar colunas: cada cabeçalho de coluna tem um botão de ocultar; as colunas ocultas ficam salvas por quadro em
-  `prefs.json` e podem ser mostradas de novo pelo seletor `Mostrar coluna oculta` na barra de filtros. Ocultar afeta
-  apenas a visão de quadro (lista e linha do tempo continuam com todos os itens).
-- Minimizar cartões: cada cartão tem um botão de minimizar que o reduz a uma linha com o título (mantendo a
-  pílula de prioridade e um botão de expandir), e o checkbox `Minimizar cartões` na barra de filtros minimiza ou
-  expande todos os cartões. Os itens minimizados ficam salvos por quadro em `prefs.json`.
-- Copiar prompt de orquestração: por cartão (e no editor, com as edições em andamento) ou do cabeçalho para todo o
-  quadro visível — um prompt de orquestração de time de agentes com os dados do item, as regras do quadro e os ids
-  das opções de Status para o modelo escolher tarefas, delegar aos workers e mover cartões.
-- Sub-itens e dependências: os cartões mostram uma pílula `feitos/total` e barra de progresso para sub-itens
-  abertos, e uma pílula `bloqueado por N` do resumo de dependências de issues do GitHub. O filtro "Só prontos"
-  esconde itens com bloqueios abertos ou sub-itens incompletos.
-- Filtro "Precisa de você": um checkbox `Precisa de você (N)` restringe o quadro a itens que precisam de atenção —
-  checks falhando, mudanças pedidas, bloqueios abertos ou status de revisão/aguardando/bloqueado — e os cartões
-  correspondentes recebem a pílula `precisa de você`.
-- Comentários, merge e tempo no Status: abrir o editor carrega os últimos 10 comentários do item sob demanda
-  (`comments`, assim a sincronização periódica do quadro só pede o `totalCount`), o editor publica novos
-  (`addComment`), mostra há quanto tempo ele está no Status atual e integra um PR aberto com um clique
-  (`Integrar PR`, com diálogo de confirmação). Sessões vinculadas mostram o estado (pílula `agente trabalhando`
-  enquanto ocupada e o último resultado como rótulo legível: concluído / falhou / interrompido).
-- Movimentação em lote e desfazer: cada cartão tem um checkbox de seleção; com itens selecionados uma barra os
-  move todos para um Status (`moveItems`) e o botão de desfazer no cabeçalho reverte a última movimentação
-  (`undoLast`). Mover para um Status de conclusão é bloqueado enquanto houver sub-itens abertos.
-- Regras de automação (`autoMove`, opcional — ligue com `autoMove: true`): move cartões por sinais do PR — CI
-  falhando para um Status de bloqueado, mudanças pedidas para um Status de andamento, PR vinculado aberto a partir
-  do backlog para um Status `PR`, e PR integrado (com sub-itens completos) para Concluído — mas só quando o sinal
-  de PR/sub-itens realmente mudou desde a sincronização anterior e só para itens com sessão vinculada ou atribuídos
-  ao viewer, então movimentos manuais nunca são contrariados. Inclui o portão de sub-itens em Concluído.
-- Alertas e follow-up (`followUp`, opcional — ligue com `followUp: true`): o servidor emite um evento RPC `alert`
-  quando um cartão entra em Status de revisão/aguardando, o CI falha, a revisão pede mudanças, surgem bloqueios ou
-  uma sessão vinculada termina (mostrado como notificação da área de trabalho quando a janela não está na frente e
-  como toast). As chaves de deduplicação ficam em `ctx.storage`, então um novo commit ou execução de CI alerta de
-  novo enquanto um reinício não re-alerta. Em falha de CI ou mudanças pedidas enfileira um prompt de
-  acompanhamento para a sessão vinculada, isolando o texto do item como não confiável. O merge agora pede
-  confirmação e trava o commit de cabeça do PR (`expectedHeadOid`).
-- Métricas e visões no cabeçalho: % concluído, seus itens em andamento e quantos itens estão parados (7+ dias no
-  mesmo Status), além de um seletor de visão entre Quadro Kanban, Lista e Linha do tempo (ordenada por data),
-  guardado em `prefs.json`.
-- Atalhos de teclado (também comandos na paleta): `alt+f` foca a busca, `alt+↓`/`alt+↑` percorrem o item ativo,
-  `alt+→`/`alt+←` movem para o próximo/anterior Status, `alt+c` copia o prompt de orquestração, `alt+m`
-  minimiza/expande o cartão ativo.
-- RPC para agentes: `search`, `moveItems`, `undoLast`, `addComment`, `mergePr` — também listados no prompt do
-  quadro copiado.
-- Filtros salvos e múltiplos quadros: busca, filtros de Prioridade/Label/Responsável/Só prontos/Precisa de você e o
-  quadro selecionado ficam guardados por quadro em `prefs.json` no diretório de dados do plugin
-  (`App.ReadDataFileAsync` / `App.WriteDataFileAsync`). Adicione um array `projects` nas opções para alternar entre
-  quadros por um seletor no cabeçalho (cada quadro sincroniza, guarda cache e mantém seu próprio mapa de sessões).
-- Cache stale-while-revalidate: o último retrato fica guardado em `ctx.storage` (`board:<org>/<project>` e o mapa
-  item→sessão), então um painel recarregado mostra o quadro anterior na hora enquanto a sincronização em segundo
-  plano atualiza.
-- Sincronização periódica configurável: a parte servidor consulta o GitHub a cada `syncIntervalSeconds` (padrão
-  60, limitado a 10–3600) e guarda o último retrato; o painel recebe o evento `updated` a cada sincronização e
-  também consulta no mesmo intervalo como reserva.
-- Botão de atualizar no cabeçalho e o comando `GitHub Kanban: Atualizar quadro`.
-- Estados de configuração e erro claros: configuração ausente, token ausente, falta do escopo `read:project` (com o
-  comando exato de `gh auth refresh`), projeto não encontrado, limite de requisições.
-- Catálogos de idioma em inglês e português (`en`, `pt`).
+> O pacote npm `@carlosstenzel/opencode-github-kanban` ainda não está no registry (configuração de trusted
+> publisher pendente). Até lá, instale direto deste repositório ou pegue o tarball nas
+> [Releases](https://github.com/carlosstenzel/opencode-github-kanban/releases).
+
+## Destaques
+
+- **Arrastar e soltar Status** entre colunas geradas do campo `Status` do projeto, com UI otimista e rollback.
+- **Editor do cartão**: título, Status, Prioridade, Iteração, datas de início/término, labels (marcar existentes,
+  criar novas), atribuir a mim, comentários (ler os 10 últimos e postar), tempo no Status e **Merge PR** com
+  confirmação.
+- **Time de agentes no quadro**: copie um prompt de orquestração por cartão ou do quadro inteiro visível; inicie
+  um worktree git + sessão OpenCode a partir do cartão e envie o prompt; o cartão mostra o estado ao vivo da sessão.
+- **PR/CI e dependências**: pill de PR/CI por cartão (review decision, check rollup), barra de progresso de
+  `sub-itens` e selo `bloqueado por N`, filtros `Só prontos` e `Precisa de você`.
+- **Visões e navegação**: visões Quadro, Lista e Timeline; largura das colunas adapta ao painel com paginação
+  Anterior/Próxima e contador `de X até Y de N colunas`; ocultar colunas por quadro; minimizar cartões.
+- **Automação (opcional)**: auto-move apenas por transição de sinal de PR, follow-up para a sessão vinculada em
+  falha de CI / mudanças pedidas, alertas de desktop para review/CI/bloqueios/resultado de sessão.
+- **Movimentação em lote + desfazer**, filtros salvos por quadro, seletor de múltiplos quadros (opção `projects`),
+  cache do snapshot offline, textos em inglês e português (`en`, `pt`).
 
 ## Requisitos
 
-- OpenCode Desktop (contrato de plugin GUI 1.21) com a capacidade `server-rpc` autorizada na primeira execução.
-- Um projeto do GitHub (v2) em uma organização ou conta de usuário.
-- Um token do GitHub com os escopos `read:project` (leitura) e `project` (escrita, necessário para mover cartões).
-  Por padrão o plugin lê o token de `GITHUB_TOKEN` / `GH_TOKEN`, ou então executa `gh auth token`.
-  Se o token não tiver os escopos de projeto, rode:
+- [OpenCode Desktop](https://opencode.ai) com contrato de plugin GUI **1.21** e a capability `server-rpc`.
+- Um **GitHub Project (v2)** de organização ou usuário.
+- Um token do GitHub com o escopo **`read:project`** e **`project`** para escrita (mover cartões, editar).
+  O plugin lê `GITHUB_TOKEN` / `GH_TOKEN` ou, senão, executa `gh auth token`. Para adicionar os escopos ao `gh`:
 
   ```sh
   gh auth refresh -h github.com -s read:project -s project
@@ -104,66 +43,140 @@ intervalo configurável.
 
 ## Instalação
 
-Aponte o OpenCode para a pasta do plugin em `~/.config/opencode/opencode.json` (ou num `opencode.json` do projeto):
+Clone o repositório e aponte o OpenCode para a pasta em `~/.config/opencode/opencode.json` (ou no `opencode.json`
+do projeto):
+
+```sh
+git clone https://github.com/carlosstenzel/opencode-github-kanban.git
+```
 
 ```jsonc
 {
   "plugins": [
     {
-      "package": "/caminho/absoluto/opencode-github-kanban",
+      "package": "/caminho/para/opencode-github-kanban",
       "options": {
-        "org": "CodeHamper",
+        "org": "SuaOrg",
         "project": 1,
-        "syncIntervalSeconds": 60
+        "syncIntervalSeconds": 60,
+        "reposDir": "/home/voce/code"
       }
-    },
-  ],
+    }
+  ]
 }
 ```
 
-Não há projeto padrão: `org` e `project` são obrigatórios e devem vir em `options`; sem eles o painel mostra uma
-dica de configuração. O número do projeto é o número na URL do projeto
-(`https://github.com/orgs/<org>/projects/<number>`).
+Não há quadro padrão: `org` e `project` são obrigatórios (ou `projects`). O número do projeto fica na URL
+(`https://github.com/orgs/<org>/projects/<number>`). Sem eles o painel mostra a dica de configuração.
 
-Na primeira execução o OpenCode Desktop pede para habilitar o plugin. Ele lista a pasta de origem e a capacidade
-`server-rpc` solicitada. Habilite, depois abra o painel pelo menu de painéis da sessão, pelo botão no fim do painel
-ou pelo comando `GitHub Kanban: Abrir quadro`.
+Na primeira execução o OpenCode Desktop pede para habilitar o plugin — ele lista a pasta de origem e a capability
+`server-rpc`. Depois abra o quadro pelo menu de painéis da sessão (**Abrir GitHub Kanban**), pelo botão na barra
+lateral ou pelo comando **GitHub Kanban: Open board**.
+
+> Com o pacote publicado, o valor de `package` é simplesmente `@carlosstenzel/opencode-github-kanban` (ou o
+> caminho do `.tgz` baixado).
 
 ## Opções
 
 | Opção | Tipo | Padrão | Descrição |
 | --- | --- | --- | --- |
-| `org` | string | — (ou o primeiro item de `projects`) | Login da organização ou usuário dono do projeto. |
+| `org` | string | — (ou o primeiro item de `projects`) | Organização ou usuário dono do projeto. |
 | `project` | number | — (ou o primeiro item de `projects`) | Número do projeto na URL. |
-| `projects` | string[] ou `{org, project}[]` | `[]` | Quadros extras para o seletor no cabeçalho, ex.: `["CodeHamper/1", "Acme/3"]` ou `[{ "org": "Acme", "project": 3 }]`. O primeiro quadro continua sendo o principal. |
-| `syncIntervalSeconds` | number | `60` | Intervalo de sincronização em segundos, limitado a `10`–`3600`. |
-| `reposDir` | string | `""` | Pasta com os clones locais nomeados pelo repositório (`<reposDir>/<repo>`). Necessária para `startSession`. |
-| `worktreesDir` | string | `<tmpdir>/opencode-github-kanban` | Onde os novos worktrees são criados. |
-| `baseBranch` | string | `origin/HEAD` | Ponto de partida do novo branch `kanban/<número>-<slug>`. |
-| `autoMove` | boolean | `false` | Opcional: move cartões por sinais de PR/CI (palavras-chave nos Status) só em sinais mudados e para itens de sessão/viewer. |
-| `followUp` | boolean | `false` | Opcional: enfileira um prompt à sessão vinculada quando o CI falha ou a revisão pede mudanças em um novo commit. |
+| `projects` | string[] ou `{org, project}[]` | `[]` | Quadros extras para o seletor do cabeçalho, ex.: `["CodeHamper/1", "Acme/3"]` ou `[{ "org": "Acme", "project": 3 }]`. O primeiro é o principal. |
+| `syncIntervalSeconds` | number | `60` | Intervalo de sincronização em segundos, entre `10` e `3600`. |
+| `reposDir` | string | `""` | Pasta com clones locais nomeados pelo repositório (`<reposDir>/<repo>`). Necessária para `startSession`. |
+| `worktreesDir` | string | `<tmpdir>/opencode-github-kanban` | Onde novos worktrees são criados. |
+| `baseBranch` | string | `origin/HEAD` | Ponto de partida do novo branch `kanban/<number>-<slug>`. |
+| `autoMove` | boolean | `false` | Opcional: move cartões por sinais de PR/CI (palavras-chave no nome do Status), só quando o sinal mudou e só para itens com sessão vinculada ou atribuídos a você. |
+| `followUp` | boolean | `false` | Opcional: enfileira prompt para a sessão vinculada quando o CI falha ou o review pede mudanças num commit novo. |
+
+## Usando o quadro
+
+- **Arraste um cartão** entre colunas para mudar o Status (`updateProjectV2ItemFieldValue`).
+- **Clique em um cartão** para abrir o editor: título, Status, Prioridade, Iteração, datas de início/término,
+  labels (lista recolhível, criar novas), atribuir a mim, comentários, merge de PR e **Iniciar sessão** /
+  **Abrir sessão**.
+- **Colunas**: a largura adapta ao painel (180–420 pt). Quando os status não cabem, **‹ Colunas anteriores** /
+  **Próximas colunas ›** paginam com o contador `1–3 de 7 colunas`. Cada cabeçalho de coluna tem botão de
+  **ocultar**; colunas ocultas são salvas por quadro em `prefs.json` e restauradas pelo seletor **Mostrar coluna
+  oculta…** na barra de filtros (ocultar afeta só a visão Quadro).
+- **Cartões**: cada cartão pode ser minimizado para uma linha só com o título; **Minimizar cartões** alterna todos.
+  Os cartões mostram `repo#número`, prioridade, pill de PR/CI, progresso de sub-itens, `bloqueado por N`,
+  `precisa de você`, `agente trabalhando` e tempo no Status atual.
+- **Filtros**: busca livre, Prioridade/Label/Responsável, `Só prontos`, `Precisa de você (N)`, contador
+  mostrados-de-total e Limpar filtros — salvos por quadro. O seletor de visão alterna **Quadro**, **Lista** e
+  **Timeline**.
+- **Ações em lote**: selecione cartões pela caixa de seleção e mova todos para um Status pela barra de lote; o
+  botão de desfazer no cabeçalho reverte a última movimentação. Mover para um Status de concluído fica bloqueado
+  enquanto houver sub-itens abertos.
+- **Copiar prompt**: o botão no cartão (ou no editor, com as edições atuais) copia um prompt de orquestração de
+  time de agentes para o item; o botão do cabeçalho copia o do quadro visível (regras, ids de Status, ferramentas
+  RPC). Colado numa sessão, o modelo escolhe tarefas, delega aos workers e move cartões.
+
+### Atalhos de teclado (com o painel visível)
+
+| Atalho | Ação |
+| --- | --- |
+| `alt+f` | Focar a busca |
+| `alt+↓` / `alt+↑` | Alternar o item ativo |
+| `alt+→` / `alt+←` | Mover o item ativo para o próximo Status / anterior |
+| `alt+c` | Copiar o prompt de orquestração do item ativo |
+| `alt+m` | Minimizar / expandir o item ativo |
+
+## Alertas e automação (opcional)
+
+Ative `"autoMove": true` e/ou `"followUp": true` nas opções do plugin.
+
+- **Auto-move** reage só a um sinal de PR/sub-item *que mudou* (novo commit no head, estado de checks, review,
+  merged), só para itens com sessão vinculada ou atribuídos ao viewer, então nunca briga com movimentos manuais:
+  CI falhando → Status tipo bloqueado, mudanças pedidas → Status tipo em andamento, PR aberto vindo do backlog →
+  Status tipo PR, PR merged com sub-itens completos → Done.
+- **Follow-up** enfileira um prompt para a sessão vinculada em falha de CI ou mudanças pedidas, cercando o texto
+  não confiável do item e truncando o título.
+- **Alertas** (evento RPC `alert` → notificação de desktop quando a janela não está na frente + toast) disparam
+  quando o cartão entra num Status de revisão/aguardando, o CI falha, o review pede mudanças, aparecem bloqueios
+  ou a sessão vinculada termina. As chaves de dedup ficam persistidas no `ctx.storage` e são limpas quando o sinal
+  melhora — um novo commit ou rodada de CI alerta de novo, mas reiniciar não realerta.
+
+## API RPC (agentes e scripts)
+
+O servidor registra o contrato RPC `github-kanban`. Todos os métodos de quadro aceitam a chave opcional `board`
+(`"Org/number"`).
+
+| Método | Entrada | Função |
+| --- | --- | --- |
+| `board` | `{ refresh?, board? }` | Snapshot do quadro (colunas, itens, métricas, viewer, `canUndo`). |
+| `setField` | `{ itemId, optionId, board? }` | Mover item para uma opção de Status. |
+| `updateField` | `{ itemId, field, value, board? }` | Editar `priority`, `startDate`, `targetDate`, `iteration`; valor vazio limpa. |
+| `updateTitle` | `{ itemId, title, board? }` | Renomear issue/PR. |
+| `setLabels` / `createLabel` / `repoLabels` | `{ itemId, labelIds }` / `{ itemId, name, color, description? }` / `{ repo }` | Labels. |
+| `assignToMe` | `{ itemId, board? }` | Atribuir ao viewer do token. |
+| `startSession` | `{ itemId, prompt?, board? }` | Criar worktree + sessão e enviar o prompt. |
+| `search` | `{ query?, board? }` | Buscar itens (título, repositório, número, Status, prioridade, labels, responsáveis). |
+| `moveItems` | `{ itemIds, optionId, board? }` | Mover em lote. |
+| `undoLast` | `{ board? }` | Desfazer a última movimentação ou movimentação em lote. |
+| `addComment` / `comments` | `{ itemId, body }` / `{ itemId }` | Postar / buscar comentários. |
+| `mergePr` | `{ itemId, method?: "MERGE" \| "SQUASH" \| "REBASE" }` | Fazer merge do PR aberto vinculado (trava o commit head). |
+
+Eventos: `updated` (`syncedAt`) e `alert` (`kind`, `itemId`, `title`, `message`). Pelo shell:
+
+```sh
+opencode api post /api/rpc/github-kanban/board \
+  -d '{"input":{"refresh":true}}' -H 'content-type: application/json'
+```
 
 ## Como funciona
 
 - **Parte servidor** (`src/index.ts`, `src/github.ts`, `src/rpc.ts`, `src/options.ts`, `src/cache.ts`,
-  `src/worktree.ts`): registra o contrato RPC `github-kanban` (`board`, `setField`, `updateField`, `updateTitle`,
-  `setLabels`, `createLabel`, `repoLabels`, `assignToMe`, `startSession`, `search`, `moveItems`, `undoLast`,
-  `addComment`, `comments`, `mergePr`) e os eventos `updated` e `alert`, lê o token,
-  consulta a API GraphQL do GitHub (`organization(login).projectV2(number)` com reserva para
-  `user(login).projectV2(number)`, mais `viewer` e os `issueFields` da organização/usuário), pagina itens de 100 em
-  100, guarda o retrato em `ctx.storage` e mantém o temporizador do intervalo. `setIssueFieldValue` grava campos
-  baseados em issue fields e `addAssigneesToAssignable` atribui o viewer; `startSession` cria o worktree com git e
-  a sessão com `ctx.session.create` / `ctx.session.prompt`. `addComment`/`mergePr` usam `addComment` e
-  `mergePullRequest`; os horários `statusSince` por item ficam em `ctx.storage` (iniciados pelo `updatedAt` do valor do campo Status); os `autoMove`/`followUp` opcionais controlam
-  as transições por sinal de PR, os alertas (dedup persistido) e os prompts de acompanhamento; erros GraphQL parciais
-  em itens individuais são tolerados e o cache é versionado/normalizado (`src/cache.ts`, `src/automation.ts`). Se o
-  host rejeitar a conexão de preview `issueFields`, a consulta é repetida sem ela (os campos do projeto continuam
-  funcionando). Comentários são buscados por `node(id)` só quando o editor abre.
-- **Parte GUI** (`gui/plugin.toml`, `gui/init.js`): `AddPanel` (id `main`, largura 640), `AddMenuItem` em
-  `session.panel`, `AddSlot` em `session.panel.end`, dois comandos e o diálogo `AddDialog` de edição de item.
-  Chama o RPC do servidor com `Server.RpcAsync("github-kanban", ...)` e desenha as colunas com
-  `ui.dragItem` / `ui.dropZone`.
-- **Nenhum dado sai da sua máquina**, exceto para `https://api.github.com/graphql`.
+  `src/worktree.ts`, `src/automation.ts`): lê o token, consulta a GraphQL API do GitHub
+  (`organization(login).projectV2(number)` com fallback de usuário, `viewer` e issue fields), pagina itens de 100
+  em 100, persiste snapshots/mapas de sessão/timestamps no `ctx.storage` e roda o timer do intervalo. Trata
+  auto-move, alertas, follow-ups, comentários e merge de PR. Erros GraphQL parciais em itens individuais são
+  tolerados; o cache é versionado e normalizado.
+- **Parte GUI** (`gui/plugin.toml`, `gui/init.js`): `AddPanel` (id `main`), `AddMenuItem` em `session.panel`,
+  `AddSlot` em `session.panel.end`, comandos da paleta com atalhos e o `AddDialog` do editor. Renderiza colunas com
+  `ui.dragItem` / `ui.dropZone` e chama o servidor via `Server.RpcAsync("github-kanban", ...)`.
+- **Nenhum dado sai da sua máquina** além de `https://api.github.com/graphql`.
 
 ## Desenvolvimento
 
@@ -175,34 +188,21 @@ npm pack --dry-run
 ```
 
 Carregue a pasta no OpenCode Desktop com `opencode-desktop --plugin-dir /caminho/opencode-github-kanban`
-(use `--plugin-hot` para recarregar ao salvar e `--plugin-index` para listar plugins e contribuições).
+(`--plugin-hot` recarrega ao salvar, `--plugin-index` lista os plugins carregados).
 
 ## Limitações
 
-- Gravaveis via RPC: `Status` (`setField`), `Priority`, `Start date`, `Target date`, `Iteration` (`updateField`), o
-  título da issue/Pull Request (`updateTitle`), labels (`setLabels`, `createLabel`) e o viewer como responsável
-  (`assignToMe`). Campos baseados em issue fields (ex.: `Priority` no quadro CodeHamper) são gravados com
-  `setIssueFieldValue` e só podem ser editados em issues, não em itens Pull Request.
-- Datas usam `AAAA-MM-DD`. Limpar `Priority`, `Start date`, `Target date` e `Iteration` é suportado
-  (`updateField` com valor vazio: escolha a opção em branco no seletor ou pressione Limpar ao lado de uma data; o
-  servidor chama `clearProjectV2ItemFieldValue`, ou `deleteIssueFieldValue` nos campos baseados em issue fields). Rascunhos (DraftIssue) não podem ser editados (o
-  GitHub não tem mutações de título/label para eles), não têm URL e ficam somente leitura no editor.
-- `startSession` exige `reposDir` apontando para clones locais nomeados pelo repositório e que o clone local seja
-  um repositório git; o worktree padrão fica em `<tmpdir>/opencode-github-kanban/<repo>-<número>-<slug>`.
-  Um diretório existente só é reutilizado quando `git rev-parse --git-common-dir` confirma que ele é um worktree
-  desse mesmo repositório; qualquer outra coisa é recusada.
-- O token precisa de `read:project` (e `project` para escrever); sem isso o painel mostra o comando de atualização.
-- O filtro "Precisa de você" e as regras de automação são heurísticas locais calculadas a partir do retrato
-  (checks/revisão do PR, bloqueios abertos, palavras no nome do status): os movimentos automáticos só aplicam
-  quando alguma opção de Status casa com os padrões de palavra-chave, e o estado das sessões vem da consulta a
-  `ctx.session.get`. Alertas chegam pelo evento RPC enquanto o Desktop estiver aberto.
-- Comentários mostram os últimos 10 e a publicação só vale para issues/Pull Requests; integrar exige um PR aberto
-  vinculado (use `method: "MERGE" | "SQUASH" | "REBASE"` via RPC). O desfazer cobre apenas a última movimentação
-  simples ou em lote.
-- Progresso de sub-itens e `blockedBy` vêm de `subIssuesSummary` / `issueDependenciesSummary` do GitHub em itens
-  Issue; Pull Requests e rascunhos não mostram. Todo método RPC aceita uma chave `board` opcional
-  (`"Org/número"`) para mirar um dos quadros configurados.
+- Editável via RPC: `Status`, `Prioridade`, `Data de início`, `Data de término`, `Iteração`, título da issue/PR,
+  labels, responsável e comentários; campos baseados em issue fields (ex.: `Prioridade` em alguns quadros) usam
+  `setIssueFieldValue` e só funcionam em issues, não em Pull Requests. Datas no formato `AAAA-MM-DD`. Limpar
+  campos é suportado (opção em branco no select ou botão Limpar). Draft issues são somente leitura.
+- `startSession` precisa de `reposDir` apontando para clones locais nomeados pelo repositório; pastas de worktree
+  existentes só são reutilizadas quando pertencem ao mesmo repositório (`git rev-parse --git-common-dir`).
+- "Precisa de você" e as regras de automação são heurísticas locais a partir de checks/review de PR, bloqueios
+  abertos e palavras-chave no nome do Status; alertas chegam enquanto o Desktop estiver rodando.
+- Progresso de sub-itens e `bloqueado por` vêm de `subIssuesSummary` / `issueDependenciesSummary` em Issues; Pull
+  Requests e drafts não mostram. Comentários mostram os 10 últimos. Desfazer cobre só a última movimentação ou lote.
 
 ## Licença
 
-MIT
+[MIT](LICENSE)

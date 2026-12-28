@@ -14,7 +14,8 @@
     "gui",
     "README.md",
     "README-pt-br.md",
-    "LICENSE"
+    "LICENSE",
+    "docs"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p gui/tsconfig.json",
