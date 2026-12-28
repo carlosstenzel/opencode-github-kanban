@@ -1,6 +1,6 @@
 {
   "name": "@carlosstenzel/opencode-github-kanban",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Kanban board over a GitHub Project (v2) in OpenCode Desktop's side panel, synced on a configurable interval.",
   "type": "module",
   "exports": {
