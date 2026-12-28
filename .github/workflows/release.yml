@@ -38,8 +38,20 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Pack tarball
+        run: npm pack
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag
+        run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" carlosstenzel-opencode-github-kanban-*.tgz --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag carlosstenzel-opencode-github-kanban-*.tgz
+          fi
+
