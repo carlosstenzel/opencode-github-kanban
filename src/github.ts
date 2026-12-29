@@ -343,7 +343,6 @@ const PROJECT_FIELDS = `
             }
           }
           ... on ProjectV2ItemIssueFieldValue {
-            updatedAt
             field {
               ... on ProjectV2FieldCommon {
                 id
