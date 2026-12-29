@@ -11,6 +11,7 @@ import {
   fetchBoard,
   fetchItemComments,
   fetchRepoLabels,
+  fetchRateLimit,
   ghToken,
   graphqlRequest,
   normalizeLabelColor,
@@ -1216,4 +1217,34 @@ test("deleteIssueFieldValue sends the issue field delete payload", async () => {
   await deleteIssueFieldValue({ token: "t", issueId: "I_1", fieldId: "IFD_1", fetchImpl })
   assert.match(captured.query, /deleteIssueFieldValue/)
   assert.deepEqual(captured.variables, { input: { issueId: "I_1", fieldId: "IFD_1" } })
+})
+
+test("graphqlRequest classifies the HTTP 200 GraphQL rate limit error and exposes the reset time", async () => {
+  const resetSeconds = Math.floor(Date.parse("2026-12-29T21:28:11Z") / 1000)
+  const fetchImpl = async () =>
+    jsonResponse(
+      { errors: [{ message: "API rate limit already exceeded for user ID 3890516." }], data: null },
+      200,
+      { "x-ratelimit-reset": String(resetSeconds), "x-ratelimit-remaining": "0" },
+    )
+  await assert.rejects(
+    graphqlRequest({ token: "t", query: "{ viewer { login } }", fetchImpl: fetchImpl as unknown as typeof fetch }),
+    (error: unknown) => {
+      assert.ok(error instanceof GithubError)
+      assert.equal(error.code, "RATE_LIMIT")
+      assert.equal(error.retryAt, resetSeconds * 1000)
+      return true
+    },
+  )
+})
+
+test("fetchRateLimit reads remaining points and the reset time", async () => {
+  let sentBody: any = null
+  const fetchImpl = async (_url: string, init?: RequestInit) => {
+    sentBody = JSON.parse(String(init?.body ?? "{}"))
+    return jsonResponse({ data: { rateLimit: { remaining: 1234, resetAt: "2026-12-29T21:28:11Z" } } })
+  }
+  const info = await fetchRateLimit({ token: "t", fetchImpl: fetchImpl as unknown as typeof fetch })
+  assert.deepEqual(info, { remaining: 1234, resetAt: Date.parse("2026-12-29T21:28:11Z") })
+  assert.match(sentBody.query, /rateLimit\s*\{\s*remaining\s+resetAt/)
 })

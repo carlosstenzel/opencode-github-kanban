@@ -421,7 +421,8 @@ module.exports = plugin.defineWindow((ctx) => {
       !!data &&
       !rpcError &&
       (!data.configured || !data.error || data.syncedAt > 0)
-    const wait = healthy ? base : Math.min(base, 15)
+    const rateLimited = Boolean(data && data.errorCode === "RATE_LIMIT")
+  const wait = healthy ? base : rateLimited ? Math.max(base, 300) : Math.min(base, 15)
     pollTimer = task.delay(wait, () => {
       pollTimer = null
       if (disposed) return

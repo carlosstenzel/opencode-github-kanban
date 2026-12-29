@@ -7,11 +7,13 @@ export type GithubErrorCode = "NO_TOKEN" | "SCOPE" | "NOT_FOUND" | "RATE_LIMIT" 
 
 export class GithubError extends Error {
   code: GithubErrorCode
+  retryAt?: number
 
-  constructor(code: GithubErrorCode, message: string) {
+  constructor(code: GithubErrorCode, message: string, retryAt?: number) {
     super(message)
     this.name = "GithubError"
     this.code = code
+    this.retryAt = retryAt
   }
 }
 
@@ -187,8 +189,29 @@ function errorFromResponse(
   const messageText = messages.join(" ").toLowerCase()
   const remaining = headers.get("x-ratelimit-remaining")
 
-  if (status === 429 || types.has("RATE_LIMITED") || (status === 403 && remaining === "0")) {
-    return new GithubError("RATE_LIMIT", "Limite de requisições do GitHub atingido. Tente novamente em instantes.")
+  const retryReset = headers.get("x-ratelimit-reset")
+  const retryAfter = headers.get("retry-after")
+  let retryAt = 0
+  if (retryReset) {
+    const seconds = Number(retryReset)
+    if (Number.isFinite(seconds) && seconds > 0) retryAt = seconds * 1000
+  }
+  if (!retryAt && retryAfter) {
+    const delay = Number(retryAfter)
+    if (Number.isFinite(delay) && delay > 0) retryAt = Date.now() + delay * 1000
+  }
+  if (
+    status === 429 ||
+    types.has("RATE_LIMITED") ||
+    remaining === "0" ||
+    messageText.includes("rate limit")
+  ) {
+    const hint = retryAt > 0 ? ` Ser\u00e1 renovado em ${new Date(retryAt).toISOString()}.` : ""
+    return new GithubError(
+      "RATE_LIMIT",
+      `Limite de requisições da API do GitHub atingido.${hint}`,
+      retryAt > 0 ? retryAt : undefined,
+    )
   }
   if (status === 401 || types.has("UNAUTHENTICATED") || messageText.includes("bad credentials")) {
     return new GithubError("AUTH", "Token do GitHub inválido ou expirado. Rode `gh auth login` novamente.")
@@ -252,6 +275,40 @@ export async function graphqlRequest<T = any>(options: GraphQLRequestOptions): P
     if (!partial) throw errorFromResponse(response.status, bodyText, body, response.headers)
   }
   return data
+}
+
+export interface RateLimitInfo {
+  remaining: number
+  resetAt: number
+}
+
+export interface FetchRateLimitOptions {
+  token: string
+  signal?: AbortSignal
+  fetchImpl?: typeof fetch
+}
+
+export const RATE_LIMIT_QUERY = `query GitHubKanbanRateLimit {
+  rateLimit {
+    remaining
+    resetAt
+  }
+}`
+
+export async function fetchRateLimit(options: FetchRateLimitOptions): Promise<RateLimitInfo> {
+  const data = await graphqlRequest<{ rateLimit?: { remaining?: number; resetAt?: string } }>({
+    token: options.token,
+    query: RATE_LIMIT_QUERY,
+    signal: options.signal,
+    fetchImpl: options.fetchImpl,
+  })
+  const rate = data?.rateLimit ?? {}
+  const remaining = Number(rate.remaining)
+  const resetAt = Date.parse(String(rate.resetAt ?? ""))
+  return {
+    remaining: Number.isFinite(remaining) ? remaining : 0,
+    resetAt: Number.isFinite(resetAt) ? resetAt : 0,
+  }
 }
 
 /* Queries --------------------------------------------------------------------------------------- */

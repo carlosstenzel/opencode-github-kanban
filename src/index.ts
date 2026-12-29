@@ -18,6 +18,7 @@ import {
   deleteIssueFieldValue,
   fetchBoard,
   fetchItemComments,
+  fetchRateLimit,
   fetchRepoLabels,
   ghToken,
   GithubError,
@@ -63,6 +64,7 @@ interface BoardState {
   mutationGen: number
   followUpKey: string
   alertedKey: string
+  rateLimitedUntil: number
 }
 
 type EditableFieldName = "priority" | "startDate" | "targetDate" | "iteration"
@@ -166,11 +168,13 @@ export default Plugin.define({
       mutationGen: 0,
       followUpKey: `follow-ups:${choice.org.trim().toLowerCase()}/${choice.project}`,
       alertedKey: `alerts:${choice.org.trim().toLowerCase()}/${choice.project}`,
+      rateLimitedUntil: 0,
     }))
     const configured = boards.length > 0
 
     const abort = new AbortController()
     const storage = ctx.storage
+    const RATE_LIMIT_RESERVE = 500
 
     function findState(key: unknown): BoardState | null {
       if (boards.length === 0) return null
@@ -448,6 +452,7 @@ export default Plugin.define({
 
     async function syncOnce(state: BoardState): Promise<void> {
       if (state.inflight) return state.inflight
+      if (state.rateLimitedUntil > Date.now()) return
       state.inflight = (async () => {
         try {
           const prev = state.snapshot
@@ -483,6 +488,7 @@ export default Plugin.define({
           state.syncedAt = stamp
           state.lastError = ""
           state.lastErrorCode = ""
+          state.rateLimitedUntil = 0
           if (prev && prev.items.length > 0) emitTransitionAlerts(state, prev, next)
           await refreshSessionInfo(state)
           if (followUp) await sendFollowUps(state, next)
@@ -490,10 +496,22 @@ export default Plugin.define({
           await persistCache(state)
           await persistStatusSince(state)
           await persistMaps(state)
+          try {
+            const limitInfo = await fetchRateLimit({ token: await ghToken(), signal: abort.signal })
+            if (limitInfo.remaining < RATE_LIMIT_RESERVE && limitInfo.resetAt > Date.now()) {
+              state.rateLimitedUntil = limitInfo.resetAt
+            }
+          } catch {}
         } catch (error) {
           const detail = describeError(error)
           state.lastError = detail.message
           state.lastErrorCode = detail.code
+          if (detail.code === "RATE_LIMIT") {
+            const retryAt = error instanceof GithubError && typeof error.retryAt === "number" ? error.retryAt : 0
+            const now = Date.now()
+            state.rateLimitedUntil =
+              retryAt > now ? Math.min(retryAt, now + 60 * 60 * 1000) : now + 10 * 60 * 1000
+          }
         } finally {
           state.inflight = null
         }
